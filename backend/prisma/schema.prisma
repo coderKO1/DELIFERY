@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  COURIER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  SHOPPING
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  passwordHash   String?
+  googleId       String?   @unique
+  role           UserRole  @default(CUSTOMER)
+  phone          String?
+  avatarUrl      String?
+  defaultAddress String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customerOrders Order[]   @relation("CustomerOrders")
+  courierOrders  Order[]   @relation("CourierOrders")
+  courierProfile Courier?
+  payments       Payment[]
+  reviewsGiven   Review[]  @relation("Reviewer")
+  reviewsRecv    Review[]  @relation("Reviewee")
+}
+
+model Store {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now())
+
+  orders    Order[]
+}
+
+model Order {
+  id                  String      @id @default(cuid())
+  customerId          String
+  courierId           String?
+  storeId             String
+  status              OrderStatus @default(PENDING)
+  deliveryAddress     String
+  deliveryLat         Float?
+  deliveryLng         Float?
+  note                String?
+  shoppingListPhoto   String?
+  scheduledFor        DateTime?
+  estimatedDistanceKm Float?
+  deliveryFee         Float       @default(0)
+  serviceFee          Float       @default(0)
+  subtotal            Float       @default(0)
+  total               Float       @default(0)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  customer            User        @relation("CustomerOrders", fields: [customerId], references: [id])
+  courier             User?       @relation("CourierOrders", fields: [courierId], references: [id])
+  store               Store       @relation(fields: [storeId], references: [id])
+  items               OrderItem[]
+  payment             Payment?
+  reviews             Review[]
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  name        String
+  quantity    Int
+  unit        String?
+  unitPrice   Float?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Courier {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  vehicleType       String?
+  isAvailable       Boolean  @default(true)
+  currentLat        Float?
+  currentLng        Float?
+  completedDeliveries Int    @default(0)
+  ratingAvg         Float    @default(5)
+  createdAt         DateTime @default(now())
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  userId                String
+  orderId               String        @unique
+  amount                Float
+  currency              String        @default("usd")
+  status                PaymentStatus @default(PENDING)
+  stripePaymentIntentId String?
+  createdAt             DateTime      @default(now())
+
+  user                  User          @relation(fields: [userId], references: [id])
+  order                 Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  orderId     String
+  reviewerId  String
+  revieweeId  String
+  rating      Int
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reviewer    User     @relation("Reviewer", fields: [reviewerId], references: [id])
+  reviewee    User     @relation("Reviewee", fields: [revieweeId], references: [id])
+}
